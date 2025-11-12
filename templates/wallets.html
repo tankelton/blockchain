@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Wallets</h2>
+<form method="post" class="card">
+  <label>Owner (username)
+    <input type="text" name="owner" placeholder="your username">
+  </label>
+  <button type="submit">Create Wallet</button>
+</form>
+
+<h3>Registered Wallets</h3>
+{% if items %}
+  <ul class="list">
+  {% for user, addrs in items %}
+    <li>
+      <strong>{{ user }}</strong>
+      {% if addrs %}
+        <ul class="list">
+          {% for a in addrs %}
+            <li><code>{{ a }}</code></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <span class="muted">No wallets</span>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">No users yet.</p>
+{% endif %}
+{% endblock %}

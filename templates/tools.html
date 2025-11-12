@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Tool Registry</h2>
+<p class="muted">Reputation threshold to fast-activate: {{ oracle.min_direct_activate }} • Challenge window: {{ (oracle.challenge_window_secs/3600)|int }}h</p>
+<p><a class="btn" href="{{ url_for('tools_bp.propose_tool') }}">➕ Propose Tool</a></p>
+
+<table class="table">
+  <thead><tr><th>ID</th><th>Name</th><th>Version</th><th>Status</th><th>Usage</th><th>Stake</th><th>Actions</th></tr></thead>
+  <tbody>
+    {% for t in tools %}
+      <tr>
+        <td>#{{ t.tool_id }}</td>
+        <td><a href="{{ url_for('tools_bp.view_tool', tool_id=t.tool_id) }}">{{ t.name }}</a></td>
+        <td>{{ t.version }}</td>
+        <td>
+          <span class="badge">{{ t.status }}</span>
+          {% if t.status == 'active' and t.challenge_until > 0 %}
+            <small class="muted">(challenge until {{ t.challenge_until|datetime }})</small>
+          {% endif %}
+        </td>
+        <td>{{ t.usage_count }}</td>
+        <td>{{ t.stake }}</td>
+        <td><a href="{{ url_for('tools_bp.view_tool', tool_id=t.tool_id) }}">View</a></td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

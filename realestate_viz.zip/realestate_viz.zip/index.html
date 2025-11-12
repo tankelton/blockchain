@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Real Estate Viz</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>html,body{margin:0;height:100%;overflow:hidden}#c{width:100vw;height:100vh;display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="three.min.js"></script>
+<script src="app.js"></script>
+<script>
+  // Notify host we’re ready (runner will post back and count usage)
+  window.parent && window.parent.postMessage({type:"fe:ready"}, "*");
+</script>
+</body>
+</html>

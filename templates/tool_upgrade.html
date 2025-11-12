@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Upgrade Tool #{{ parent.tool_id }} — {{ parent.name }} (current v{{ parent.version }})</h2>
+<form method="post">
+  <div class="grid-2">
+    <label>User <input name="user" placeholder="your username"></label>
+    <label>Wallet <input name="wallet" placeholder="0x..."></label>
+  </div>
+  <div class="grid-2">
+    <label>New Version <input name="version" placeholder="1.1.0"></label>
+    <label>Stake <input type="number" name="stake" value="{{ min_stake }}"></label>
+  </div>
+  <label>New Code Ref <input name="code_ref" placeholder="file:tool_v1_1.zip#sha"></label>
+  <button type="submit">Propose Upgrade</button>
+</form>
+{% endblock %}

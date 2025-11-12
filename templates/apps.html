@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Frontend Apps</h2>
+<p class="muted">Fast-activate rep ≥ {{ oracle.min_direct_activate }} • Challenge window {{ (oracle.challenge_window_secs/3600)|int }}h</p>
+<p><a class="btn" href="{{ url_for('apps_bp.propose_app') }}">➕ Propose App</a></p>
+<table class="table">
+  <thead><tr><th>ID</th><th>Name</th><th>Version</th><th>Status</th><th>Usage</th><th>Actions</th></tr></thead>
+  <tbody>
+    {% for a in apps %}
+      <tr>
+        <td>#{{ a.app_id }}</td>
+        <td><a href="{{ url_for('apps_bp.view_app', app_id=a.app_id) }}">{{ a.name }}</a></td>
+        <td>{{ a.version }}</td>
+        <td><span class="badge">{{ a.status }}</span></td>
+        <td>{{ a.usage_count }}</td>
+        <td>
+          {% if a.status == 'active' %}
+            <a class="btn" href="{{ url_for('apps_bp.run_app', app_id=a.app_id) }}" target="_blank">Open</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

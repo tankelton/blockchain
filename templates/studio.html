@@ -1,0 +1,644 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Studio: {{ proj.title }}</h2>
+<p class="muted">Project ID {{ proj.project_id }} • Creator {{ proj.creator }}</p>
+
+<div class="card">
+  <h3>Join Session</h3>
+  <div class="grid-2">
+    <label>Your Name
+      <input type="text" id="user" placeholder="your username">
+    </label>
+    <label>Your Wallet (must be yours)
+      <input type="text" id="wallet" placeholder="0x... (see Wallets)">
+    </label>
+  </div>
+  <button id="joinBtn">Join Studio</button>
+  <div class="muted" id="presence"></div>
+</div>
+
+<div class="card">
+  <h3>Live A/V</h3>
+  <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap;">
+    <button id="startMedia">Start Mic/Camera</button>
+    <label>Video <input type="checkbox" id="withVideo" checked></label>
+    <label>Mic Device
+      <select id="micDevice"></select>
+    </label>
+    <label>Branch
+      <select id="avBranch">
+        {% for br, _ in proj.branches.items() %}
+          <option value="{{ br }}">{{ br }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button id="recordTake">Record Take → Commit</button>
+  </div>
+  <div id="videoGrid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top:10px;">
+    <video id="localVideo" autoplay playsinline muted style="width:100%; background:#000; border-radius:8px;"></video>
+  </div>
+</div>
+
+<section class="grid-2">
+  <div class="card">
+    <h3>Lyrics (live)</h3>
+    <textarea id="lyrics" rows="12" placeholder="Type lyrics..."></textarea>
+    <div style="display:flex; gap: .5rem; margin-top:.5rem">
+      <select id="branch">
+        {% for br, _ in proj.branches.items() %}
+          <option value="{{ br }}">{{ br }}</option>
+        {% endfor %}
+      </select>
+      <button id="saveLyrics">Save Lyrics Checkpoint</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Static Mixer (project tracks)</h3>
+    <div id="mixTracks">
+      <div class="track" data-track="vocals">
+        <strong>vocals</strong><br>
+        vol <input type="range" min="0" max="1" step="0.01" value="0.75" class="vol">
+        pan <input type="range" min="-1" max="1" step="0.01" value="0" class="pan"><br>
+        mute <input type="checkbox" class="mute">
+        notes <input type="text" class="notes" placeholder="notes">
+      </div>
+      <div class="track" data-track="guitar">
+        <strong>guitar</strong><br>
+        vol <input type="range" min="0" max="1" step="0.01" value="0.75" class="vol">
+        pan <input type="range" min="-1" max="1" step="0.01" value="0" class="pan"><br>
+        mute <input type="checkbox" class="mute">
+        notes <input type="text" class="notes" placeholder="notes">
+      </div>
+      <div class="track" data-track="drums">
+        <strong>drums</strong><br>
+        vol <input type="range" min="0" max="1" step="0.01" value="0.75" class="vol">
+        pan <input type="range" min="-1" max="1" step="0.01" value="0" class="pan"><br>
+        mute <input type="checkbox" class="mute">
+        notes <input type="text" class="notes" placeholder="notes">
+      </div>
+    </div>
+    <div style="display:flex; gap:.5rem; margin-top:.5rem">
+      <select id="mixBranch">
+        {% for br, _ in proj.branches.items() %}
+          <option value="{{ br }}">{{ br }}</option>
+        {% endfor %}
+      </select>
+      <button id="saveMix">Save Mix Checkpoint</button>
+    </div>
+  </div>
+</section>
+
+<div class="card">
+  <h3>Live Tracks (WebRTC)</h3>
+  <div id="liveTracks"></div>
+  <p class="muted">Each connected peer appears here while they’re in the room. Use volume/pan/mute.</p>
+</div>
+
+<div class="card">
+  <h3>Recorded Takes</h3>
+  <div id="takesLibrary"></div>
+  <p class="muted">Newly committed takes appear here automatically and can be added to the active mix.</p>
+</div>
+
+<div class="card">
+  <h3>Publish Final (co-owners)</h3>
+  <p class="muted">Paste the commit hashes (each on a new line) that constitute the final master. All authors’ wallets become co-owners with equal shares.</p>
+  <form method="post" action="{{ url_for('publish_final', project_id=proj.project_id) }}">
+    <textarea name="commit_hashes" rows="4" placeholder="hash1
+hash2
+hash3"></textarea>
+    <div><button type="submit" class="danger">Publish Final</button></div>
+  </form>
+</div>
+
+<!-- Socket.IO client -->
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+/* ---------- Socket.IO ---------- */
+const projectId = {{ proj.project_id }};
+let socket = null;
+
+const userEl = document.getElementById('user');
+const walletEl = document.getElementById('wallet');
+const presenceEl = document.getElementById('presence');
+const lyricsEl = document.getElementById('lyrics');
+
+let mySid = null;
+
+document.getElementById('joinBtn').onclick = () => {
+  if (!userEl.value || !walletEl.value) { alert('Enter user & wallet'); return; }
+  if (socket) return;
+  socket = io();
+
+  socket.on('connect', () => {
+    mySid = socket.id;
+    socket.emit('join_studio', { project_id: projectId, user: userEl.value, wallet: walletEl.value });
+    socket.emit('webrtc:join', { project_id: projectId });
+  });
+
+  socket.on('studio_state', (state) => {
+    if (typeof state.lyrics === 'string') lyricsEl.value = state.lyrics;
+    presenceEl.textContent = 'Users: ' + (state.users || []).join(', ');
+    if (state.mix) for (const [track, cfg] of Object.entries(state.mix)) applyMixToUI(track, cfg);
+  });
+
+  socket.on('presence', (p) => {
+    presenceEl.textContent = 'Users: ' + (p.users || []).join(', ');
+  });
+
+  // --- WebRTC signaling
+  socket.on('webrtc:peer-joined', ({sid}) => { createPeer(sid, true); });
+  socket.on('webrtc:peer-left', ({sid}) => removePeer(sid));
+  socket.on('webrtc:offer', async ({from, to, sdp}) => { if (to===mySid) await createPeer(from, false, sdp); });
+  socket.on('webrtc:answer', async ({from, to, sdp}) => { if (to===mySid) { const pc=peers.get(from); if (pc) await pc.setRemoteDescription(new RTCSessionDescription(sdp)); }});
+  socket.on('webrtc:ice', async ({from, to, candidate}) => {
+    if (to!==mySid) return; const pc=peers.get(from);
+    if (pc && candidate) { try { await pc.addIceCandidate(candidate); } catch(e) { console.warn('ICE add failed', e); } }
+  });
+
+  // realtime doc/mix
+  socket.on('lyrics_updated', msg => { lyricsEl.value = msg.text || ''; });
+  socket.on('mix_updated', msg => applyMixToUI(msg.track, { [msg.key]: msg.value }));
+  socket.on('uploaded', msg => console.log('New upload', msg));
+  socket.on('checkpoint_saved', msg => { console.log('Checkpoint saved', msg); alert('Checkpoint saved: ' + msg.hash.slice(0,8)); });
+
+  // committed takes -> library
+  socket.on('take_committed', (msg) => {
+    if (!msg.url) return;
+    addRecordedTakeToLibrary(msg);
+  });
+};
+
+/* ---------- Ensure AudioContext is running after user gesture ---------- */
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+['click','keydown','touchstart'].forEach(evt => {
+  window.addEventListener(evt, () => {
+    if (audioCtx.state !== 'running') audioCtx.resume().catch(()=>{});
+  }, { once: true });
+});
+
+/* ---------- Lyrics ---------- */
+let lyricsTimer = null;
+lyricsEl.addEventListener('input', () => {
+  if (!socket) return;
+  clearTimeout(lyricsTimer);
+  lyricsTimer = setTimeout(() => {
+    socket.emit('lyrics_update', { project_id: projectId, user: userEl.value, wallet: walletEl.value, text: lyricsEl.value });
+  }, 200);
+});
+
+/* ---------- Static mixer UI (project tracks) ---------- */
+document.getElementById('saveLyrics').onclick = () => {
+  if (!socket) return alert('Join the studio first');
+  const branch = document.getElementById('branch').value;
+  socket.emit('checkpoint_commit', { project_id: projectId, user: userEl.value, wallet: walletEl.value, kind: 'lyrics', branch });
+};
+document.getElementById('saveMix').onclick = () => {
+  if (!socket) return alert('Join the studio first');
+  const branch = document.getElementById('mixBranch').value;
+  socket.emit('checkpoint_commit', { project_id: projectId, user: userEl.value, wallet: walletEl.value, kind: 'mix', branch });
+};
+
+document.querySelectorAll('.track').forEach(tr => {
+  const trackId = tr.dataset.track;
+  tr.querySelector('.vol').addEventListener('input', e => emitMix(trackId, 'vol', parseFloat(e.target.value)));
+  tr.querySelector('.pan').addEventListener('input', e => emitMix(trackId, 'pan', parseFloat(e.target.value)));
+  tr.querySelector('.mute').addEventListener('change', e => emitMix(trackId, 'mute', !!e.target.checked));
+  tr.querySelector('.notes').addEventListener('change', e => {
+    if (!socket) return;
+    socket.emit('track_notes', { project_id: projectId, user: userEl.value, wallet: walletEl.value, track: trackId, notes: e.target.value });
+  });
+});
+function emitMix(track, key, value) {
+  if (!socket) return;
+  socket.emit('mix_update', { project_id: projectId, user: userEl.value, wallet: walletEl.value, track, key, value });
+}
+
+/* ---------- WebRTC ---------- */
+let localStream = null;
+const peers = new Map();       // sid -> RTCPeerConnection
+const players = new Map();     // sid -> <video>
+
+const videoGrid = document.getElementById('videoGrid');
+const localVideo = document.getElementById('localVideo');
+const startMediaBtn = document.getElementById('startMedia');
+const withVideo = document.getElementById('withVideo');
+const micDeviceEl = document.getElementById('micDevice');
+
+async function listMics() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter(d => d.kind === 'audioinput');
+    micDeviceEl.innerHTML = '';
+    for (const d of mics) {
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Mic ${micDeviceEl.length+1}`;
+      micDeviceEl.appendChild(opt);
+    }
+  } catch (e) {
+    console.warn('enumerateDevices failed', e);
+  }
+}
+
+startMediaBtn.onclick = async () => {
+  try {
+    const constraints = {
+      audio: {
+        deviceId: micDeviceEl.value ? { exact: micDeviceEl.value } : undefined,
+        channelCount: { ideal: 2 },
+        noiseSuppression: false,
+        echoCancellation: false,
+        autoGainControl: false
+      },
+      video: !!withVideo.checked
+    };
+    localStream = await navigator.mediaDevices.getUserMedia(constraints);
+    localVideo.srcObject = localStream;
+
+    const aud = localStream.getAudioTracks();
+    if (!aud.length) throw new Error('No audio tracks from device');
+    aud.forEach(t => t.enabled = true);
+
+    if (audioCtx.state !== 'running') await audioCtx.resume();
+    await listMics();
+
+    for (const [, pc] of peers) {
+      localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+    }
+  } catch (e) {
+    alert('Mic/Camera permission failed: ' + e.message);
+  }
+};
+listMics();
+
+async function createPeer(remoteSid, isInitiator, remoteOffer=null) {
+  if (peers.has(remoteSid)) return peers.get(remoteSid);
+
+  const pc = new RTCPeerConnection({
+    iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:global.stun.twilio.com:3478'] }]
+  });
+
+  // recv-only transceivers so we can receive even before publishing tracks
+  try {
+    pc.addTransceiver('audio', { direction: 'recvonly' });
+    pc.addTransceiver('video', { direction: 'recvonly' });
+  } catch (_) {}
+
+  pc.onicecandidate = (e) => {
+    if (e.candidate && socket) socket.emit('webrtc:ice', { from: mySid, to: remoteSid, candidate: e.candidate });
+  };
+
+  pc.ontrack = (e) => {
+    let el = players.get(remoteSid);
+    if (!el) {
+      el = document.createElement('video');
+      el.autoplay = true; el.playsInline = true;
+      el.style.width = '100%'; el.style.background = '#000'; el.style.borderRadius = '8px';
+      videoGrid.appendChild(el);
+      players.set(remoteSid, el);
+    }
+    el.srcObject = e.streams[0];
+    addLiveTrack(remoteSid, e.streams[0]); // mixer strip
+  };
+
+  if (localStream) localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  peers.set(remoteSid, pc);
+
+  if (isInitiator) {
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    socket.emit('webrtc:offer', { from: mySid, to: remoteSid, sdp: offer });
+  } else if (remoteOffer) {
+    await pc.setRemoteDescription(new RTCSessionDescription(remoteOffer));
+    const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+    socket.emit('webrtc:answer', { from: mySid, to: remoteSid, sdp: answer });
+  }
+  return pc;
+}
+
+function removePeer(sid) {
+  const pc = peers.get(sid);
+  if (pc) { pc.getSenders().forEach(s => { try{s.track && s.track.stop()}catch{} }); pc.close(); }
+  peers.delete(sid);
+  removeLiveTrack(sid);
+  const el = players.get(sid);
+  if (el && el.parentNode) el.parentNode.removeChild(el);
+  players.delete(sid);
+}
+
+/* ---------- Record → Commit (with robust fallback) ---------- */
+const recordBtn = document.getElementById('recordTake');
+const avBranchEl = document.getElementById('avBranch');
+
+let mediaRecorder = null;
+let chunks = [];
+let wavRecorder = null;
+
+function pickBestAudioMime() {
+  const cand = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/ogg;codecs=opus',
+    'audio/ogg',
+    'audio/mp4;codecs=mp4a.40.2',
+    'audio/mp4'
+  ];
+  for (const t of cand) {
+    if (window.MediaRecorder?.isTypeSupported?.(t)) return t;
+  }
+  return '';
+}
+function hasAudioTrack(stream) {
+  return !!stream?.getAudioTracks?.().length && stream.getAudioTracks().some(t => t.enabled);
+}
+
+recordBtn.onclick = async () => {
+  try {
+    if (!localStream) return alert('Start Mic/Camera first');
+    if (!hasAudioTrack(localStream)) return alert('No enabled audio track—check mic device & permissions');
+
+    // toggle stop
+    if ((mediaRecorder && mediaRecorder.state === 'recording') || wavRecorder?.isRecording) {
+      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+      if (wavRecorder?.isRecording) await wavRecorder.stop();
+      recordBtn.textContent = 'Record Take → Commit';
+      return;
+    }
+
+    // try MediaRecorder first
+    const mimeType = pickBestAudioMime();
+    chunks = [];
+    try {
+      mediaRecorder = mimeType ? new MediaRecorder(localStream, { mimeType }) : new MediaRecorder(localStream);
+      mediaRecorder.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      mediaRecorder.onstop = async () => {
+        if (!chunks.length) {
+          console.warn('MediaRecorder produced no data, fallback next time');
+          return;
+        }
+        const blobType = chunks[0].type || mimeType || 'application/octet-stream';
+        const ext = /mp4/.test(blobType) ? 'm4a' : /ogg/.test(blobType) ? 'ogg' : 'webm';
+        const blob = new Blob(chunks, { type: blobType });
+        await uploadTake(blob, ext);
+      };
+      mediaRecorder.start();
+      recordBtn.textContent = 'Stop Recording & Commit';
+      return;
+    } catch (err) {
+      console.warn('MediaRecorder failed; using WAV fallback', err);
+    }
+
+    // WAV fallback
+    wavRecorder = await createWavRecorder(localStream, audioCtx);
+    await wavRecorder.start();
+    recordBtn.textContent = 'Stop Recording & Commit';
+
+  } catch (e) {
+    alert('Recording failed to start: ' + (e.message || e));
+  }
+};
+
+async function uploadTake(blob, ext) {
+  const fd = new FormData();
+  fd.append('author', userEl.value);
+  fd.append('wallet', walletEl.value);
+  fd.append('branch', avBranchEl.value);
+  fd.append('message', 'Studio take');
+  fd.append('file', blob, `take_${Date.now()}.${ext}`);
+  const res = await fetch('{{ url_for("submit_take", project_id=proj.project_id) }}', { method: 'POST', body: fd });
+  if (!res.ok) {
+    const t = await res.text();
+    alert('Upload failed: ' + t);
+  } else {
+    alert('Take committed!');
+  }
+}
+
+/* ---------- MIXER: WebAudio for live + recorded ---------- */
+const liveTracksDiv = document.getElementById('liveTracks');
+const takesLibraryDiv = document.getElementById('takesLibrary');
+
+// live peers graph: sid -> {src, gain, pan, ui}
+const liveGraph = new Map();
+// recorded takes graph: id(url) -> {el, srcNode, gain, pan}
+const takeGraph = new Map();
+
+function addLiveTrack(sid, stream) {
+  if (liveGraph.has(sid)) return;
+  const row = document.createElement('div');
+  row.className = 'card';
+  row.innerHTML = `
+    <strong>Live ${sid.slice(0,6)}</strong>
+    <div>vol <input type="range" min="0" max="1" step="0.01" value="0.8" class="vol">
+         pan <input type="range" min="-1" max="1" step="0.01" value="0" class="pan">
+         mute <input type="checkbox" class="mute"> mute
+    </div>`;
+  liveTracksDiv.appendChild(row);
+
+  const src = audioCtx.createMediaStreamSource(stream);
+  const gain = audioCtx.createGain(); gain.gain.value = 0.8;
+  const pan = (audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null);
+  if (pan) { src.connect(pan); pan.connect(gain); } else { src.connect(gain); }
+  gain.connect(audioCtx.destination);
+
+  const vol = row.querySelector('.vol');
+  const panCtl = row.querySelector('.pan');
+  const mute = row.querySelector('.mute');
+  vol.oninput = () => gain.gain.value = parseFloat(vol.value);
+  panCtl.oninput = () => { if (pan) pan.pan.value = parseFloat(panCtl.value); };
+  mute.onchange = () => gain.gain.value = mute.checked ? 0 : parseFloat(vol.value);
+
+  liveGraph.set(sid, { src, gain, pan, ui: row });
+}
+
+function removeLiveTrack(sid) {
+  const g = liveGraph.get(sid);
+  if (!g) return;
+  try { g.gain.disconnect(); if (g.pan) g.pan.disconnect(); } catch {}
+  if (g.ui && g.ui.parentNode) g.ui.parentNode.removeChild(g.ui);
+  liveGraph.delete(sid);
+}
+
+// Add a committed take (audio or video) to the library so it’s mixable
+function addRecordedTakeToLibrary({ url, hash, author, wallet }) {
+  const id = url;
+  const isVideo = /\.mp4$|\.webm$/i.test(url);
+  const label = `Take ${hash ? hash.slice(0,8) : ''}`;
+  const row = document.createElement('div');
+  row.className = 'card';
+  row.innerHTML = `
+    <strong>${label}</strong> <span class="muted">${author || ''}</span>
+    <div style="margin:.3rem 0;">
+      <button class="add">Add to Mix</button>
+      <a href="${url}" target="_blank" style="margin-left:.5rem">Open</a>
+    </div>
+    <div class="controls" style="display:none;">
+      vol <input type="range" min="0" max="1" step="0.01" value="0.8" class="vol">
+      pan <input type="range" min="-1" max="1" step="0.01" value="0" class="pan">
+      mute <input type="checkbox" class="mute"> mute
+      <button class="remove" style="margin-left:.5rem;">Remove</button>
+      <div class="preview" style="margin-top:.5rem;"></div>
+    </div>`;
+  takesLibraryDiv.prepend(row);
+
+  const addBtn = row.querySelector('.add');
+  const ctl = row.querySelector('.controls');
+  const preview = row.querySelector('.preview');
+  let active = false;
+
+  addBtn.onclick = () => {
+    if (active) return;
+
+    const el = document.createElement(isVideo ? 'video' : 'audio');
+    el.src = url; el.loop = true; el.crossOrigin = "anonymous"; el.controls = true; el.playsInline = true;
+    if (!isVideo) el.style.width = '100%';
+    preview.innerHTML = ''; preview.appendChild(el);
+
+    const srcNode = audioCtx.createMediaElementSource(el);
+    const gain = audioCtx.createGain(); gain.gain.value = 0.8;
+    const pan = (audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null);
+    if (pan) { srcNode.connect(pan); pan.connect(gain); } else { srcNode.connect(gain); }
+    gain.connect(audioCtx.destination);
+    el.play().catch(()=>{});
+
+    const vol = row.querySelector('.vol');
+    const panCtl = row.querySelector('.pan');
+    const mute = row.querySelector('.mute');
+    vol.oninput = () => gain.gain.value = parseFloat(vol.value);
+    panCtl.oninput = () => { if (pan) pan.pan.value = parseFloat(panCtl.value); };
+    mute.onchange = () => gain.gain.value = mute.checked ? 0 : parseFloat(vol.value);
+    row.querySelector('.remove').onclick = () => {
+      try { gain.disconnect(); if (pan) pan.disconnect(); } catch {}
+      try { el.pause(); } catch {}
+      ctl.style.display = 'none'; active = false;
+    };
+
+    ctl.style.display = 'block';
+    active = true;
+    takeGraph.set(id, { el, srcNode, gain, pan });
+  };
+}
+
+/* ---------- Helpers for static mixer UI ---------- */
+function applyMixToUI(trackId, cfg) {
+  const el = document.querySelector(`.track[data-track="${trackId}"]`);
+  if (!el) return;
+  if ('vol' in cfg) el.querySelector('.vol').value = cfg.vol;
+  if ('pan' in cfg) el.querySelector('.pan').value = cfg.pan;
+  if ('mute' in cfg) el.querySelector('.mute').checked = !!cfg.mute;
+  if ('notes' in cfg) el.querySelector('.notes').value = cfg.notes;
+}
+</script>
+
+<!-- WAV fallback recorder (no external deps) -->
+<script>
+// ---- Simple WAV fallback recorder using WebAudio ----
+async function createWavRecorder(stream, audioCtx) {
+  const rec = {
+    isRecording: false,
+    _chunks: [],
+    _node: null,
+    _src: null,
+    _sp: null,
+    async start() {
+      this._chunks = [];
+      this.isRecording = true;
+
+      if (audioCtx.audioWorklet) {
+        try {
+          const workletCode = `
+            class CaptureProcessor extends AudioWorkletProcessor {
+              process(inputs) {
+                const input = inputs[0];
+                if (input && input[0]) {
+                  const ch0 = input[0];
+                  const buf = new Float32Array(ch0.length);
+                  buf.set(ch0);
+                  this.port.postMessage(buf, [buf.buffer]);
+                }
+                return true;
+              }
+            }
+            registerProcessor('capture-processor', CaptureProcessor);
+          `;
+          const blob = new Blob([workletCode], { type: 'application/javascript' });
+          const url = URL.createObjectURL(blob);
+          await audioCtx.audioWorklet.addModule(url);
+
+          this._src = audioCtx.createMediaStreamSource(stream);
+          const node = new AudioWorkletNode(audioCtx, 'capture-processor');
+          node.port.onmessage = (e) => { if (this.isRecording) this._chunks.push(e.data); };
+          this._src.connect(node).connect(audioCtx.destination);
+          this._node = node;
+          return;
+        } catch (e) {
+          console.warn('AudioWorklet unavailable, using ScriptProcessor fallback', e);
+        }
+      }
+
+      this._src = audioCtx.createMediaStreamSource(stream);
+      const sp = audioCtx.createScriptProcessor(4096, 1, 1);
+      sp.onaudioprocess = (ev) => {
+        if (!this.isRecording) return;
+        const ch0 = ev.inputBuffer.getChannelData(0);
+        this._chunks.push(new Float32Array(ch0));
+      };
+      this._src.connect(sp).connect(audioCtx.destination);
+      this._sp = sp;
+    },
+    async stop() {
+      this.isRecording = false;
+      try { this._node?.disconnect(); } catch {}
+      try { this._sp?.disconnect(); } catch {}
+      try { this._src?.disconnect(); } catch {}
+
+      const pcm = concatFloat32(this._chunks);
+      const wav = encodeWavMono(pcm, audioCtx.sampleRate);
+      const blob = new Blob([wav], { type: 'audio/wav' });
+      await uploadTake(blob, 'wav');
+    }
+  };
+  return rec;
+}
+
+function concatFloat32(chunks) {
+  let len = 0; chunks.forEach(b => len += b.length);
+  const out = new Float32Array(len);
+  let off = 0; for (const b of chunks) { out.set(b, off); off += b.length; }
+  return out;
+}
+
+function encodeWavMono(float32, sampleRate) {
+  const buffer = new ArrayBuffer(44 + float32.length * 2);
+  const view = new DataView(buffer);
+  const ws = (o,s)=>{ for(let i=0;i<s.length;i++) view.setUint8(o+i, s.charCodeAt(i)); };
+
+  const numChannels = 1;
+  const bytesPerSample = 2;
+  const blockAlign = numChannels * bytesPerSample;
+  const byteRate = sampleRate * blockAlign;
+
+  ws(0, 'RIFF');
+  view.setUint32(4, 36 + float32.length * 2, true);
+  ws(8, 'WAVE');
+  ws(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bytesPerSample * 8, true);
+  ws(36, 'data');
+  view.setUint32(40, float32.length * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < float32.length; i++, offset += 2) {
+    let s = Math.max(-1, Math.min(1, float32[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return view;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<section>
+  <h2>Projects</h2>
+  {% if projects %}
+    <ul class="list">
+      {% for p in projects %}
+        <li>
+          <a href="{{ url_for('view_project', project_id=p.project_id) }}"><strong>{{ p.title }}</strong></a>
+          <span class="muted">by {{ p.creator }} • NFT #{{ p.nft_token_id }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No projects yet. <a href="{{ url_for('new_project') }}">Create one</a>.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Top Contributors</h2>
+  {% if leaders %}
+    <ol class="list">
+      {% for user, score in leaders %}
+        <li>{{ user }} — <strong>{{ score }}</strong></li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p>No contributions yet.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Chain</h2>
+  <p>Blocks: <strong>{{ chain_len }}</strong> • <a href="{{ url_for('view_chain') }}">View</a></p>
+</section>
+
+<section>
+  <h2>Collaboration</h2>
+  <p><a href="{{ url_for('circuit.circuit_page') }}">Open Circuit Collaboration</a></p>
+  <p class="muted">Work together on circuits, save versions, and tie updates to the chain.</p>
+</section>
+{% endblock %}

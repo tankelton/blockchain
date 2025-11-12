@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Running: {{ a.name }} v{{ a.version }}</h2>
+<p class="muted">Sandboxed frontend app. If you trust it, maximize the iframe.</p>
+<iframe
+  id="sandbox"
+  src="/apps/{{ a.app_id }}/bundle/{{ a.entrypoint }}"
+  sandbox="allow-scripts"
+  referrerpolicy="no-referrer"
+  style="width:100%; height:80vh; border:1px solid #ddd; border-radius:8px;"
+></iframe>
+
+<script>
+// Minimal postMessage handshake to provide project context if needed later
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "fe:ready") {
+    document.getElementById('sandbox').contentWindow
+      .postMessage({ type: "fe:hello", version: "1.0" }, "*");
+  }
+});
+
+</script>
+{% endblock %}

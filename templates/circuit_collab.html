@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Circuit Collaboration</h1>
+
+<p>
+  This page provides a simple save/load layer for your circuit designs.
+  Open your simulator in another tab and include the adapter script:
+  <code>&lt;script src="/static/circuit_collab_adapter.js"&gt;&lt;/script&gt;</code>.
+  Then call <code>CircuitCollab.save({...})</code> from your sim.
+  Or use the controls below to test.
+  <br>
+  <a href="/circuit_sim/index.html" target="_blank">Open Circuit Simulator</a>
+  (If this link 404s, add a Flask static route or embed manually.)
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+</p>
+
+<section style="display:flex; gap:2rem; align-items:flex-start;">
+  <div style="flex:1;">
+    <h3>Projects</h3>
+    <button id="refresh">Refresh</button>
+    <ul id="projects"></ul>
+  </div>
+
+  <div style="flex:2;">
+    <h3>Create / Update</h3>
+    <label>Name<br><input id="name" placeholder="My Circuit"></label><br><br>
+    <label>Project ID (optional for update)<br><input id="pid" placeholder="auto-generated"></label><br><br>
+    <label>Author (optional)<br><input id="author" placeholder="you@wallet"></label><br><br>
+    <label>Data (paste your circuit JSON/SVG)<br>
+      <textarea id="data" rows="10" style="width:100%;" placeholder="{""nodes"":[],""wires"":[]}"></textarea>
+    </label><br><br>
+    <button id="save">Save Version</button>
+
+    <pre id="result" style="margin-top:1rem; background:#111; color:#eee; padding:0.75rem; overflow:auto;"></pre>
+  </div>
+</section>
+
+<script src="/static/circuit_collab_adapter.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  async function refresh() {
+    $("projects").innerHTML = "Loading...";
+    try {
+      const list = await CircuitCollab.list();
+      if (!list.length) {
+        $("projects").innerHTML = "<li>No projects yet</li>";
+        return;
+      }
+      $("projects").innerHTML = list.map(p => (
+        `<li><button data-id="${p.id}" class="open">Open</button>
+        <strong>${p.name}</strong> — v${p.version || 0} — ${p.updated_at || ''}</li>`
+      )).join("");
+      document.querySelectorAll("button.open").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const proj = await CircuitCollab.get(btn.dataset.id);
+          $("pid").value = proj.id;
+          $("name").value = proj.name;
+          $("result").textContent = JSON.stringify(proj, null, 2);
+        });
+      });
+    } catch (e) {
+      $("projects").innerHTML = `<li style="color:red;">${e.message}</li>`;
+    }
+  }
+
+  $("refresh").addEventListener("click", refresh);
+  $("save").addEventListener("click", async () => {
+    const id = $("pid").value.trim() || null;
+    const name = $("name").value.trim();
+    const author = $("author").value.trim() || null;
+    const data = $("data").value;
+    $("result").textContent = "Saving...";
+    try {
+      const proj = await CircuitCollab.save({ id, name, data, author });
+      $("result").textContent = JSON.stringify(proj, null, 2);
+      $("pid").value = proj.id;
+      refresh();
+    } catch (e) {
+      $("result").textContent = e.message;
+    }
+  });
+
+  refresh();
+</script>
+{% endblock %}
+

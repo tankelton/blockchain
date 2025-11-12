@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Blockchain</h2>
+<table class="table">
+  <thead><tr><th>#</th><th>Prev</th><th>Hash</th><th>Events</th><th>Time</th></tr></thead>
+  <tbody>
+  {% for b in blocks %}
+    <tr>
+      <td>{{ b.index }}</td>
+      <td><code>{{ b.prev_hash[:10] }}</code></td>
+      <td><code>{{ b.hash[:10] }}</code></td>
+      <td>
+        <ul class="list">
+          {% for e in b.events %}
+            <li><code>{{ e.type }}</code> — {{ e }}</li>
+          {% endfor %}
+        </ul>
+      </td>
+      <td>{{ b.timestamp | datetime }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

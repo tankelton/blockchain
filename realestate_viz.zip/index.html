@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Site Sketch Pro — Renovation + Governance (CDN)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root{--bg:#0f1220;--panel:#151935;--text:#e8ecff;--muted:#9aa3c7;--accent:#6ea8ff}
+    html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,Segoe UI,Roboto,Arial}
+    #ui{position:fixed;top:0;left:0;width:420px;height:100%;background:var(--panel);box-shadow:2px 0 20px rgba(0,0,0,.3);display:flex;flex-direction:column;z-index:3}
+    #title{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:8px;justify-content:space-between}
+    #title h1{margin:0;font-size:16px;font-weight:600}
+    #controls{padding:12px 14px;overflow:auto;flex:1}
+    .group{margin-bottom:14px}
+    .group h3{margin:10px 0 6px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+    input[type="number"],input[type="text"],input[type="color"],select{width:160px;background:#0f1330;border:1px solid rgba(255,255,255,.12);color:var(--text);padding:6px;border-radius:6px}
+    input[type="range"]{width:200px}
+    textarea{width:100%;min-height:70px;background:#0f1330;color:var(--text);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:6px;resize:vertical}
+    button{background:var(--accent);color:#071225;border:none;border-radius:8px;padding:8px 10px;font-weight:600;cursor:pointer}
+    button.secondary{background:#2a3366;color:#dbe2ff}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,.18);color:#dbe2ff}
+    button.danger{background:#ff6e6e;color:#201010}
+    .row{display:flex;gap:8px;flex-wrap:wrap}
+    .row>*{flex:1}
+    .pill{display:inline-block;background:#2a3366;color:#cfe0ff;padding:2px 6px;border-radius:999px;font-size:11px;margin-left:6px}
+    .subtle{font-size:12px;color:var(--muted)}
+    .file{display:inline-block;padding:7px 10px;background:#0f1330;border:1px dashed rgba(255,255,255,.2);border-radius:6px}
+    #canvasWrap{position:fixed;left:420px;top:0;right:0;bottom:0}
+    #c{display:block;width:100%;height:100%}
+    #overlay2d{position:fixed;left:420px;top:0;right:0;bottom:0;pointer-events:none}
+    #status{position:fixed;right:12px;bottom:12px;background:rgba(15,18,32,.7);border:1px solid rgba(255,255,255,.12);color:#cfe0ff;border-radius:8px;padding:6px 10px;font-size:12px;pointer-events:none;z-index:4}
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div id="title">
+      <div><h1>Site Sketch Pro</h1><span class="pill">Renovation + DAO</span></div>
+      <div class="row" style="gap:6px;flex:0">
+        <button id="commitScene" class="ghost">Commit Scene</button>
+        <button id="proposeVariant" class="ghost">Propose Variant</button>
+      </div>
+    </div>
+    <div id="controls">
+
+      <!-- Scene -->
+      <div class="group">
+        <h3>Scene</h3>
+        <label>Grid Size (m) <input type="number" id="gridSize" value="30" min="6" step="3"></label>
+        <label>Cell (m) <input type="number" id="cellSize" value="0.5" min="0.05" step="0.05"></label>
+        <div class="row">
+          <button id="applyGrid" class="secondary">Update Grid</button>
+          <button id="resetView" class="secondary">Reset View</button>
+          <button id="readOnlyToggle" class="secondary">Toggle Read-Only</button>
+        </div>
+      </div>
+
+      <!-- Sun -->
+      <div class="group">
+        <h3>Sun / Shadows</h3>
+        <label>Azimuth <input type="range" id="sunAz" min="0" max="360" value="135"></label>
+        <label>Elevation <input type="range" id="sunEl" min="5" max="80" value="45"></label>
+        <label>Shadows <input type="checkbox" id="shadowToggle" checked></label>
+      </div>
+
+      <!-- Layers / Views -->
+      <div class="group">
+        <h3>Layers & Views</h3>
+        <div id="layerList" class="subtle"></div>
+        <div class="row" style="margin-top:6px">
+          <input id="newLayerName" placeholder="New layer name">
+          <button id="addLayer" class="secondary">Add Layer</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <input id="viewName" placeholder="View name">
+          <button id="saveView" class="secondary">Save View</button>
+          <button id="loadView" class="secondary">Load</button>
+        </div>
+      </div>
+
+      <!-- Underlay -->
+      <div class="group">
+        <h3>Floor-Plan Underlay</h3>
+        <div class="row">
+          <label class="file"><input type="file" id="underlayFile" accept="image/*" style="display:none"><span id="underlayBtn" class="btn secondary">Load Image</span></label>
+          <button id="underlayClear" class="secondary">Clear</button>
+        </div>
+        <div class="subtle">Click two points of a known length to set scale.</div>
+      </div>
+
+      <!-- Renovation basics -->
+      <div class="group">
+        <h3>Add Room / Wall / Openings</h3>
+        <label>Room W×D×H (m) <span><input type="number" id="roomW" value="4" step="0.1">×<input type="number" id="roomD" value="3" step="0.1">×<input type="number" id="roomH" value="2.4" step="0.1"></span></label>
+        <label>Wall (m) <input type="number" id="wallT" value="0.12" step="0.02"></label>
+        <div class="row">
+          <button id="addRoom">Add Room</button>
+          <button id="startWall" class="secondary">Draw Wall</button>
+          <button id="addDoor" class="secondary">Door</button>
+          <button id="addWindow" class="secondary">Window</button>
+        </div>
+      </div>
+
+      <!-- Decor -->
+      <div class="group">
+        <h3>Decorate</h3>
+        <label>Paint <input type="color" id="paintCol" value="#d9e1f2"></label>
+        <label>Floor
+          <select id="floorStyle">
+            <option value="plain">Plain</option>
+            <option value="wood">Wood</option>
+            <option value="tile">Tile</option>
+            <option value="checker">Checker</option>
+          </select>
+        </label>
+        <div class="row">
+          <button id="applyPaint" class="secondary">Paint Selected</button>
+          <button id="applyFloor" class="secondary">Set Floor</button>
+        </div>
+      </div>
+
+      <!-- Dimensions / Areas -->
+      <div class="group">
+        <h3>Dimensions & Areas</h3>
+        <div class="row">
+          <button id="dimStart" class="secondary">Add Dimension</button>
+          <button id="dimClear" class="secondary">Clear</button>
+          <button id="toggleAreas" class="secondary">Toggle Room Areas</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="exportSVG" class="secondary">Export Plan SVG</button>
+          <button id="exportDXF" class="secondary">Export DXF</button>
+        </div>
+      </div>
+
+      <!-- Flythrough / Section -->
+      <div class="group">
+        <h3>Flythrough & Section</h3>
+        <div class="row">
+          <button id="flyPlay">Play Tour</button>
+          <button id="flyStop" class="secondary">Stop</button>
+        </div>
+        <label>Cut Height (m) <input type="range" id="clipY" min="0" max="4" value="1.2" step="0.05"></label>
+        <div class="row"><button id="clipToggle" class="secondary">Toggle Section</button></div>
+      </div>
+
+      <!-- Interop -->
+      <div class="group">
+        <h3>Interop</h3>
+        <div class="row">
+          <button id="exportGLTF">Export glTF</button>
+          <label class="file">
+            <input type="file" id="importGLTF" accept=".gltf,.glb" style="display:none">
+            <span id="importBtn" class="btn secondary">Import glTF</span>
+          </label>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="bomCsv" class="secondary">Export BOM/Costs CSV</button>
+          <button id="shareRO" class="secondary">Share Read-Only Link</button>
+        </div>
+      </div>
+
+      <!-- Assistant -->
+      <div class="group">
+        <h3>Assistant</h3>
+        <textarea id="nlq" placeholder="paint walls blue; extrude by 0.3m; add a 4x3m room; rotate 15°; sun az 140 el 35"></textarea>
+        <div class="row" style="margin-top:6px">
+          <button id="runNL" class="secondary">Run Command</button>
+          <label style="gap:6px"><input type="checkbox" id="useLLM"> Use LLM</label>
+        </div>
+      </div>
+
+      <!-- Selected -->
+      <div class="group">
+        <h3>Selected</h3>
+        <div class="row">
+          <label>Layer
+            <select id="selLayer"></select>
+          </label>
+          <button id="lockSel" class="secondary">Lock/Unlock</button>
+          <button id="hideSel" class="secondary">Show/Hide</button>
+        </div>
+        <div class="row">
+          <label>X <input type="number" id="sX" step="0.01"></label>
+          <label>Y <input type="number" id="sY" step="0.01"></label>
+          <label>Z <input type="number" id="sZ" step="0.01"></label>
+        </div>
+        <div class="row">
+          <label>W <input type="number" id="sW" step="0.01"></label>
+          <label>D <input type="number" id="sD" step="0.01"></label>
+          <label>H <input type="number" id="sH" step="0.01"></label>
+        </div>
+        <div class="row">
+          <button id="applyDims" class="secondary">Apply</button>
+          <button id="deleteSel" class="danger">Delete</button>
+        </div>
+      </div>
+
+      <!-- Reviews -->
+      <div class="group">
+        <h3>Review Comments</h3>
+        <div class="row">
+          <button id="addComment" class="secondary">Add Pin</button>
+          <button id="toggleComments" class="secondary">Show/Hide</button>
+        </div>
+      </div>
+
+      <!-- Data -->
+      <div class="group">
+        <h3>Data</h3>
+        <div class="row">
+          <button id="saveLocal" class="secondary">Save (Local)</button>
+          <button id="loadLocal" class="secondary">Load</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="exportJSON">Export JSON</button>
+          <button id="snapshot" class="secondary">PNG Snapshot</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="canvasWrap"><canvas id="c"></canvas></div>
+  <!-- 2D overlay for dims/labels/comments -->
+  <svg id="overlay2d"></svg>
+  <div id="status">Ready</div>
+
+  <!-- Three + OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- glTF interop -->
+  <script src="https://unpkg.com/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+  <!-- App -->
+  <script src="app.js" defer></script>
+
+
+  <script>
+    // Tell the host we're ready + increment usage
+    window.parent && window.parent.postMessage({ type: "fe:ready" }, "*");
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,37 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+
+# Local tooling
+.idea/
+.vscode/
+.DS_Store
+
+# Logs and coverage
+logs/
+*.log
+.coverage*
+coverage.xml
+
+# Uploaded artifacts & cache
+uploads/
+data/
+
+# Environment files
+.env
+alpha.env
+*.local
+
+# Node modules (if frontends unpacked)
+node_modules/

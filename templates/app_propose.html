@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Propose Frontend App</h2>
+<form method="post" enctype="multipart/form-data">
+  <div class="grid-2">
+    <label>User <input name="user" required></label>
+    <label>Wallet <input name="wallet" required placeholder="0x..."></label>
+  </div>
+  <div class="grid-2">
+    <label>Name <input name="name" required placeholder="threejs-realestate"></label>
+    <label>Version <input name="version" required placeholder="1.0.0"></label>
+  </div>
+  <div class="grid-2">
+    <label>Entrypoint <input name="entrypoint" value="index.html"></label>
+    <label>Stake (min {{ min_stake }}) <input type="number" name="stake" value="{{ min_stake }}" min="{{ min_stake }}"></label>
+  </div>
+  <label>Requested Scopes (comma)
+    <input name="scopes" placeholder="read:project, read:assets">
+  </label>
+  <div class="card">
+    <h3>Bundle</h3>
+    <p class="muted">Upload a <code>.zip</code> containing your app (must include entrypoint). Or paste an existing <code>code_ref</code>.</p>
+    <label>Upload zip <input type="file" name="file" accept=".zip"></label>
+    <label>code_ref <input name="code_ref" placeholder="file:myapp.zip#sha256"></label>
+  </div>
+  <button type="submit">Submit</button>
+</form>
+{% endblock %}

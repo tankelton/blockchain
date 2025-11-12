@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Propose Tool</h2>
+<form method="post">
+  <div class="grid-2">
+    <label>User <input name="user" placeholder="your username"></label>
+    <label>Wallet <input name="wallet" placeholder="0x... (must be yours)"></label>
+  </div>
+  <div class="grid-2">
+    <label>Name <input name="name" placeholder="stem-separator"></label>
+    <label>Version <input name="version" placeholder="1.0.0"></label>
+  </div>
+  <label>Code Ref (upload/commit ref e.g. file:tool.zip#sha)
+    <input name="code_ref" placeholder="file:tool.zip#...">
+  </label>
+  <label>Permissions (comma separated)
+    <input name="permissions" placeholder="audio.read, mix.write">
+  </label>
+  <label>Stake (min {{ min_stake }})
+    <input type="number" name="stake" value="{{ min_stake }}">
+  </label>
+  <button type="submit">Submit Proposal</button>
+</form>
+{% endblock %}

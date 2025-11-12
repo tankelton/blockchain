@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Proposal #{{ prop.proposal_id }}</h2>
+<p class="muted">Project {{ prop.project_id }} • Created by {{ prop.creator }} • {{ 'Open' if prop.open else 'Closed' }}</p>
+<p><strong>{{ prop.description }}</strong></p>
+
+<section class="grid-2">
+  <div>
+    <h3>Vote</h3>
+    {% if prop.open %}
+      <form method="post" class="card">
+        <label>Your Name
+          <input type="text" name="user" placeholder="your name">
+        </label>
+        <fieldset>
+          <legend>Options</legend>
+          {% for opt in prop.options %}
+            <label class="radio">
+              <input type="radio" name="choice" value="{{ loop.index0 }}"> {{ loop.index0 }} — <code>{{ opt }}</code>
+            </label>
+          {% endfor %}
+        </fieldset>
+        <button type="submit">Submit Vote</button>
+      </form>
+      <form method="post" action="{{ url_for('close_and_execute', project_id=prop.project_id, proposal_id=prop.proposal_id) }}">
+        <button type="submit" class="danger">Close & Execute</button>
+      </form>
+    {% else %}
+      <p class="muted">Voting closed.</p>
+    {% endif %}
+  </div>
+
+  <div>
+    <h3>Current Tally</h3>
+    {% if counts %}
+      <table class="table">
+        <thead><tr><th>Option</th><th>Votes</th></tr></thead>
+        <tbody>
+        {% for idx, cnt in counts.items() %}
+          <tr><td><code>{{ prop.options[idx] }}</code></td><td>{{ cnt }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No votes yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

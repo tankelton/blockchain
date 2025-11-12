@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Create New Project (Song)</h2>
+<form method="post" class="card">
+  <label>Project Title
+    <input type="text" name="title" placeholder="e.g., 'Galactic Lullaby'">
+  </label>
+  <label>Creator Username
+    <input type="text" name="creator" placeholder="your name">
+  </label>
+  <button type="submit">Create</button>
+</form>
+{% endblock %}

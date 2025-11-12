@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ArcSketch Studio — ES Modules</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root { --grid: #2a2f52; }
+    html, body { height:100%; margin:0; background:#0b0e1a; color:#e7e9ff; font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif; }
+    .app { display:flex; flex-direction:column; height:100%; }
+    header, footer { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:#0f1222; border-bottom:1px solid #1b2040; }
+    .stage { position:relative; flex:1; min-height:0; display:flex; }
+    .toolcol, .rightcol { width:260px; background:#0f1222; border-right:1px solid #1b2040; overflow:auto; }
+    .rightcol { border-left:1px solid #1b2040; border-right:none; }
+    .timeline { border-top:1px solid #1b2040; background:#0f1222; }
+    #canvasWrap, #threeWrap { position:relative; flex:1; min-width:0; }
+    #canvasWrap { background:#0b0e1a; }
+    #threeWrap { background:#050712; display:none; }
+    .app.show3d #canvasWrap { display:none; }
+    .app.show3d #threeWrap { display:block; }
+    canvas { display:block; width:100%; height:100%; }
+    .grid, #art, #overlay { position:absolute; inset:0; }
+    .btn { background:#1a1f3d; color:#e7e9ff; border:1px solid #2a2f52; border-radius:8px; padding:6px 10px; cursor:pointer; }
+    .btn.primary { background:#4153ff; border-color:#4153ff; }
+    .tool { display:block; width:100%; text-align:left; margin:6px 8px; }
+    .tool.active { background:#263067; border-color:#4153ff; }
+    .pane { padding:10px; border-bottom:1px solid #1b2040; }
+    .list .row { display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px dashed #1b2040; }
+    .badge { background:#1a1f3d; border:1px solid #2a2f52; border-radius:999px; padding:2px 8px; font-size:12px; }
+    .kv { display:grid; grid-template-columns:120px 1fr; gap:8px; align-items:center; }
+    input, select { background:#0b0e1a; color:#e7e9ff; border:1px solid #2a2f52; border-radius:6px; padding:6px; }
+    .frames { display:flex; gap:6px; overflow:auto; padding:8px; }
+    .frame { width:80px; height:60px; background:#0b0e1a; border:1px solid #2a2f52; border-radius:8px; display:flex; align-items:flex-end; justify-content:flex-end; padding:4px; }
+    .frame.active { outline:2px solid #4153ff; }
+    .status { opacity:.8; }
+    .seg { display:inline-flex; gap:6px; align-items:center; }
+    .logo { font-weight:800; margin-right:12px; }
+    .sep { border-top:1px solid #1b2040; margin:10px 0; }
+    .swatch, .toggle { display:flex; align-items:center; justify-content:space-between; padding:4px 8px; font-size:14px; }
+    .issue-row { border-bottom:1px dashed #1b2040; padding:6px 0; font-size:13px; }
+    .issue-row .label { font-weight:600; }
+    .issue-row.warn { color:#ffd36b; }
+    .issue-row.fail { color:#ff8a8a; }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="left">
+        <span class="logo">ArcSketch Studio</span>
+        <div class="seg" id="unitSeg"></div>
+        <div class="seg">
+          <button class="btn" id="newBtn">New</button>
+          <button class="btn" id="openBtn">Open</button>
+          <button class="btn" id="saveBtn">Save</button>
+          <button class="btn" id="exportSvgbBtn">SVG</button>
+          <button class="btn" id="exportPngBtn">PNG</button>
+          <input id="fileOpen" type="file" accept="application/json" hidden />
+        </div>
+      </div>
+      <div class="right">
+        <div class="kv" style="width:260px; margin-right:12px;">
+          <label>Section (mm)</label>
+          <input id="sectionCut" type="range" min="0" max="5000" step="50" value="0" />
+        </div>
+        <button class="btn primary" id="toggle3d">3D Preview</button>
+      </div>
+    </header>
+
+    <div class="stage">
+      <aside class="toolcol" id="tools">
+        <button class="tool active" data-tool="select">Select</button>
+        <button class="tool" data-tool="pen">Pen</button>
+        <button class="tool" data-tool="rect">Rect</button>
+        <button class="tool" data-tool="ellipse">Ellipse</button>
+        <button class="tool" data-tool="line">Line</button>
+        <button class="tool" data-tool="text">Text</button>
+        <div class="sep"></div>
+        <button class="tool" data-tool="wall">Wall</button>
+        <button class="tool" data-tool="door" disabled title="Coming next sprint">Door</button>
+        <button class="tool" data-tool="window" disabled title="Coming next sprint">Window</button>
+        <button class="tool" data-tool="dimension">Dim</button>
+        <div class="sep"></div>
+        <label class="swatch">Stroke <input type="color" id="strokeCol" value="#e7e9ff" /></label>
+        <label class="swatch">Fill <input type="color" id="fillCol" value="#000000" /></label>
+        <label class="toggle"><input type="checkbox" id="fillNoneChk" checked> No fill</label>
+        <label class="swatch">Width <input type="number" id="strokeW" value="2" min="1" max="20" /></label>
+        <label class="toggle"><input type="checkbox" id="snapChk" checked> Snap</label>
+        <label class="toggle"><input type="checkbox" id="gridChk" checked> Grid</label>
+        <label class="toggle"><input type="checkbox" id="closePathChk"> Close pen</label>
+      </aside>
+
+      <main id="canvasWrap">
+        <canvas id="grid" class="grid" aria-hidden="true"></canvas>
+        <canvas id="art"></canvas>
+        <canvas id="overlay"></canvas>
+        <div id="tooltip" class="tooltip" role="status"></div>
+      </main>
+
+      <main id="threeWrap">
+        <canvas id="three"></canvas>
+      </main>
+
+      <aside class="rightcol">
+        <div class="pane">
+          <h3>Layers</h3>
+          <div id="layers" class="list"></div>
+          <div class="kv">
+            <label>Name</label><input id="newLayerName" placeholder="e.g. Walls" />
+            <label>Extrude (mm)</label><input id="newLayerExtrude" type="number" value="0" />
+            <button class="btn" id="addLayerBtn">+ Add Layer</button>
+          </div>
+        </div>
+        <div class="pane">
+          <h3>Properties</h3>
+          <div class="kv">
+            <label>Layer</label><select id="propLayer"></select>
+            <label>Closed</label><select id="propClosed">
+              <option value="auto">Auto</option>
+              <option value="true">True</option>
+              <option value="false">False</option>
+            </select>
+            <label>Label/Text</label><input id="propText" placeholder="Text or label" />
+            <label>Width (mm)</label><input id="propW" type="number" />
+            <label>Height/Depth (mm)</label><input id="propH" type="number" />
+          </div>
+
+          <!-- Wall properties (visible if a wall is selected) -->
+          <div class="kv" id="wallProps" style="display:none;">
+            <label>Wall Thick (mm)</label><input id="wallThick" type="number" min="10" value="100" />
+            <label>Wall Height (mm)</label><input id="wallHeight" type="number" min="100" value="2700" />
+          </div>
+        </div>
+
+        <div class="pane">
+          <h3>Measurements</h3>
+          <div class="kv">
+            <label>Scale</label>
+            <select id="scaleSelect">
+              <option value="1">1:1</option>
+              <option value="0.5">1:2</option>
+              <option value="0.1">1:10</option>
+              <option value="0.05">1:20</option>
+            </select>
+            <label>Grid (mm)</label><input id="gridSize" type="number" min="1" value="100" />
+          </div>
+        </div>
+
+        <div class="pane" id="physicsPane">
+          <h3>Physics Checks</h3>
+          <div id="physicsSummary" class="status">Ready for evaluation.</div>
+          <div id="physicsIssues" class="list"></div>
+          <button class="btn" id="physicsRecalcBtn">Re-run checks</button>
+        </div>
+        <!-- 3D Tools toolbar -->
+<div class="three-tools" id="threeTools">
+  <button id="btnAddCube"      class="btn">+ Cube</button>
+  <span class="sep-vert"></span>
+  <button id="tool3dSelect"    class="btn">Select</button>
+  <button id="tool3dMove"      class="btn">Move</button>
+  <button id="tool3dRotate"    class="btn">Rotate</button>
+  <button id="tool3dScale"     class="btn">Scale</button>
+  <button id="tool3dExtrude"   class="btn">Extrude</button>
+  <button id="tool3dDelete"    class="btn">Delete</button>
+  <span class="sep-vert"></span>
+  <button id="btn3dFit"        class="btn">Fit</button>
+</div>
+
+      </aside>
+    </div>
+
+
+    <footer class="timeline" style="display:flex; align-items:center; gap:12px; padding:8px 12px;">
+      <div id="frames" class="frames" style="display:none;"></div>
+      <div class="status" id="status">Ready.</div>
+      <span id="areaReadout" class="status"></span>
+    </footer>
+  </div>
+
+  <!-- Import map + ES modules -->
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { TransformControls } from 'three/addons/controls/TransformControls.js';
+  import initApp from './app.js';
+  import * as physics from './physics.js';
+
+  initApp(THREE, OrbitControls, TransformControls, physics);
+</script>
+</body>
+</html>

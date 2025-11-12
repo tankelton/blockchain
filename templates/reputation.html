@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Reputation Leaderboard (Users)</h2>
+{% if leaders %}
+  <ol class="list">
+    {% for u, s in leaders %}
+      <li>{{ u }} — <strong>{{ s }}</strong></li>
+    {% endfor %}
+  </ol>
+{% else %}
+  <p class="muted">No reputation yet.</p>
+{% endif %}
+{% endblock %}

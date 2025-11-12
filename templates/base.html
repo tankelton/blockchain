@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Marketplace of Ideas – Virtual Studio</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+</head>
+<body>
+<header class="site-header">
+  <h1><a href="{{ url_for('index') }}">Marketplace of Ideas</a></h1>
+  <nav>
+    <a href="{{ url_for('new_project') }}">New Project</a>
+    <a href="{{ url_for('manage_wallets') }}">Wallets</a>
+    <a href="{{ url_for('view_reputation') }}">Reputation</a>
+    <a href="{{ url_for('view_chain') }}">Chain</a>
+    <a href="{{ url_for('circuit.circuit_page') }}">Circuit Collab</a>
+  </nav>
+</header>
+
+<main class="container">
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      <div class="flash">
+        {% for m in messages %}
+          <div class="flash-item">{{ m }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <p>MVP demo • In-memory data • No auth • Files saved to <code>/uploads</code></p>
+</footer>
+</body>
+</html>
