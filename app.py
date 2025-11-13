@@ -18,6 +18,7 @@ from core.utils import ensure_dir, allowed_file, save_and_hash_upload, text_ref,
 from core.collab import CollabRegistry
 from core.ownership import OwnershipRegistry
 from core.crypto import NodeIdentity
+from core.signing import verify_action_signature
 from core.network import PeerRegistry, Peer
 
 # Tools registry (smart "plugins")
@@ -61,6 +62,7 @@ def _env_flag(name: str, default: bool = False) -> bool:
 
 APP_SECRET = os.getenv("APP_SECRET") or secrets.token_hex(32)
 APP_DEBUG = _env_flag("APP_DEBUG", False)
+ALPHA_REQUIRE_SIGNATURES = _env_flag("ALPHA_REQUIRE_SIGNATURES", False)
 _cors_env = (os.getenv("CORS_ORIGINS") or "*").strip()
 if not _cors_env:
     CORS_ALLOWED_ORIGINS = []
@@ -173,6 +175,17 @@ if bootstrap_raw:
         if addr not in {p.address for p in peer_registry.all()}:
             peer_registry.add_or_update(Peer(address=addr, public_key=pub))
 
+
+def _require_signature(action: str, wallet_addr: str, payload: dict, signature_b64: str):
+    if not wallet_addr:
+        raise ValueError("Wallet address missing for signature verification.")
+    public_key = wallets.public_key_of(wallet_addr)
+    if not public_key:
+        raise ValueError("Wallet has no registered public key.")
+    ok = verify_action_signature(action, payload, public_key, signature_b64 or "")
+    if not ok:
+        raise ValueError("Invalid signature.")
+
 # Tools registry (needs rep, dao, vc)
 fe_oracle = FEOracle(rep)
 fe_registry = FrontendAppRegistry(fe_oracle, dao, vc)
@@ -213,6 +226,10 @@ def register_user(username: str):
     if username and username not in known_users:
         known_users.append(username)
 
+@app.route("/signing-helper")
+def signing_helper():
+    return render_template("signing_helper.html")
+
 # -----------------------------
 # Routes
 # -----------------------------
@@ -242,7 +259,25 @@ def arcsketch_index():
 @app.route("/wallets", methods=["GET", "POST"])
 def manage_wallets():
     if request.method == "POST":
+        action = request.form.get("action", "create")
+        if action == "register_key":
+            wallet_addr = request.form.get("wallet_addr", "").strip()
+            public_key = (request.form.get("public_key") or "").strip()
+            owner = wallets.owner_of(wallet_addr)
+            if not wallet_addr or not owner:
+                flash("Unknown wallet address.")
+                return redirect(url_for("manage_wallets"))
+            if not public_key:
+                flash("Public key required.")
+                return redirect(url_for("manage_wallets"))
+            if not all(c in "0123456789abcdefABCDEF" for c in public_key) or len(public_key) != 64:
+                flash("Public key must be a 64-character hex string.")
+                return redirect(url_for("manage_wallets"))
+            wallets.register_public_key(wallet_addr, public_key.lower())
+            flash(f"Registered public key for {wallet_addr[:10]}...")
+            return redirect(url_for("manage_wallets"))
         owner = request.form.get("owner", "").strip()
+        public_key = (request.form.get("public_key") or "").strip()
         if not owner:
             flash("Owner name required.")
             return redirect(url_for("manage_wallets"))
@@ -252,11 +287,14 @@ def manage_wallets():
             flash(str(exc))
             return redirect(url_for("manage_wallets"))
         register_user(owner)
-        addr = wallets.create_wallet(owner)
+        addr = wallets.create_wallet(owner, public_key.lower() if public_key else None)
         flash(f"Wallet created for {owner}: {addr}")
         return redirect(url_for("manage_wallets"))
-    items = [(u, wallets.addresses_of(u)) for u in known_users]
-    return render_template("wallets.html", items=items)
+    items = []
+    for user in known_users:
+        addrs = [(addr, wallets.public_key_of(addr)) for addr in wallets.addresses_of(user)]
+        items.append((user, addrs))
+    return render_template("wallets.html", items=items, require_sigs=ALPHA_REQUIRE_SIGNATURES)
 
 # ---------- Projects ----------
 @app.route("/projects/new", methods=["GET", "POST"])
@@ -593,6 +631,7 @@ def add_commit(project_id: int):
     author_addr = request.form.get("author_addr", "").strip()
     message = request.form.get("message", "").strip()
     branch = request.form.get("branch", "main").strip()
+    signature = request.form.get("signature", "").strip()
 
     if not author or not author_addr or not message:
         flash("Author, wallet address, and message are required.")
@@ -607,6 +646,22 @@ def add_commit(project_id: int):
     register_user(author)
     if not wallets.is_owned_by(author_addr, author):
         flash("Wallet address does not belong to the specified author.")
+        return redirect(url_for("view_project", project_id=project_id))
+    sign_payload = {
+        "project_id": project_id,
+        "author": author,
+        "wallet": author_addr,
+        "branch": branch,
+        "message": message,
+    }
+    if signature:
+        try:
+            _require_signature("COMMIT", author_addr, sign_payload, signature)
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("view_project", project_id=project_id))
+    elif ALPHA_REQUIRE_SIGNATURES:
+        flash("Signature required. Sign the indicated string with your wallet key.")
         return redirect(url_for("view_project", project_id=project_id))
 
     file = request.files.get("file")
@@ -664,7 +719,14 @@ def endorse_commit(project_id: int):
     if not proj:
         return "Not found", 404
     endorser = request.form.get("endorser", "").strip()
+    wallet = request.form.get("wallet", "").strip()
+    signature = request.form.get("signature", "").strip()
     commit_hash = request.form.get("commit_hash", "").strip()
+    try:
+        endorser = _bounded_user(endorser, "Endorser")
+    except ValueError as exc:
+        flash(str(exc))
+        return redirect(url_for("view_project", project_id=project_id))
     register_user(endorser)
     c = proj.commits.get(commit_hash)
     if not c:
@@ -676,6 +738,24 @@ def endorse_commit(project_id: int):
         return redirect(url_for("view_project", project_id=project_id))
     if endorser in c.endorsers:
         flash("You already endorsed this commit.")
+        return redirect(url_for("view_project", project_id=project_id))
+    if not wallet or not wallets.is_owned_by(wallet, endorser):
+        flash("Wallet does not belong to endorser.")
+        return redirect(url_for("view_project", project_id=project_id))
+    payload = {
+        "project_id": project_id,
+        "commit": commit_hash,
+        "endorser": endorser,
+        "wallet": wallet,
+    }
+    if signature:
+        try:
+            _require_signature("ENDORSE", wallet, payload, signature)
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("view_project", project_id=project_id))
+    elif ALPHA_REQUIRE_SIGNATURES:
+        flash("Signature required for endorsements.")
         return redirect(url_for("view_project", project_id=project_id))
 
     c.endorsers.add(endorser)
@@ -704,9 +784,11 @@ def create_proposal(project_id: int):
     if not proj:
         return "Not found", 404
     creator = request.form.get("creator", "").strip()
+    wallet = request.form.get("wallet", "").strip()
     description = request.form.get("description", "").strip()
     options_raw = request.form.get("options", "").strip()
     options = [o.strip() for o in options_raw.splitlines() if o.strip()]
+    signature = request.form.get("signature", "").strip()
     if not creator or not description or not options:
         flash("Creator, description, and at least one option required.")
         return redirect(url_for("view_project", project_id=project_id))
@@ -718,6 +800,25 @@ def create_proposal(project_id: int):
         flash(str(exc))
         return redirect(url_for("view_project", project_id=project_id))
     register_user(creator)
+    if not wallet or not wallets.is_owned_by(wallet, creator):
+        flash("Wallet must belong to creator.")
+        return redirect(url_for("view_project", project_id=project_id))
+    payload = {
+        "project_id": project_id,
+        "creator": creator,
+        "wallet": wallet,
+        "description": description,
+        "options": "|".join(options),
+    }
+    if signature:
+        try:
+            _require_signature("PROPOSAL_CREATE", wallet, payload, signature)
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("view_project", project_id=project_id))
+    elif ALPHA_REQUIRE_SIGNATURES:
+        flash("Signature required to create proposals.")
+        return redirect(url_for("view_project", project_id=project_id))
     pid = dao.create(project_id, creator, description, options)
     rep.add_user(creator, 2)
     chain.add_block([{"type": "PROPOSAL_CREATE", "project_id": project_id, "proposal_id": pid, "creator": creator}])
@@ -731,6 +832,8 @@ def view_proposal(project_id: int, proposal_id: int):
 
     if request.method == "POST":
         user = request.form.get("user", "").strip()
+        wallet = request.form.get("wallet", "").strip()
+        signature = request.form.get("signature", "").strip()
         try:
             choice = int(request.form.get("choice"))
         except:
@@ -741,6 +844,25 @@ def view_proposal(project_id: int, proposal_id: int):
             flash(str(exc))
             return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
         register_user(user)
+        if not wallet or not wallets.is_owned_by(wallet, user):
+            flash("Wallet must belong to voter.")
+            return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
+        payload = {
+            "project_id": project_id,
+            "proposal_id": proposal_id,
+            "user": user,
+            "wallet": wallet,
+            "choice": choice,
+        }
+        if signature:
+            try:
+                _require_signature("PROPOSAL_VOTE", wallet, payload, signature)
+            except ValueError as exc:
+                flash(str(exc))
+                return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
+        elif ALPHA_REQUIRE_SIGNATURES:
+            flash("Signature required to vote.")
+            return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
         if dao.vote(proposal_id, user, choice):
             rep.add_user(user, 1)
             chain.add_block([{"type": "VOTE", "project_id": project_id, "proposal_id": proposal_id, "user": user, "choice": choice}])
@@ -759,10 +881,36 @@ def close_and_execute(project_id: int, proposal_id: int):
     if not prop.open:
         flash("Proposal already closed.")
         return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
-
+    user = request.form.get("user", "").strip()
+    wallet = request.form.get("wallet", "").strip()
+    signature = request.form.get("signature", "").strip()
+    try:
+        user = _bounded_user(user, "Closer")
+    except ValueError as exc:
+        flash(str(exc))
+        return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
+    register_user(user)
+    if not wallet or not wallets.is_owned_by(wallet, user):
+        flash("Wallet must belong to closer.")
+        return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
+    payload = {
+        "project_id": project_id,
+        "proposal_id": proposal_id,
+        "user": user,
+        "wallet": wallet,
+    }
+    if signature:
+        try:
+            _require_signature("PROPOSAL_CLOSE", wallet, payload, signature)
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
+    elif ALPHA_REQUIRE_SIGNATURES:
+        flash("Signature required to close proposals.")
+        return redirect(url_for("view_proposal", project_id=project_id, proposal_id=proposal_id))
     dao.close(proposal_id)
     counts = dao.tally(proposal_id) or {}
-    events = [{"type": "PROPOSAL_CLOSE", "project_id": project_id, "proposal_id": proposal_id, "counts": counts}]
+    events = [{"type": "PROPOSAL_CLOSE", "project_id": project_id, "proposal_id": proposal_id, "counts": counts, "user": user}]
 
     winning_idx, winning_votes = (-1, -1)
     for idx, cnt in counts.items():

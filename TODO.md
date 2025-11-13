@@ -11,9 +11,13 @@ Legend: [ ] = pending, [x] = done
 - [x] Tighten uploads: keep allow-list, reject unlisted types; ensure duplicate-handling OK; surface upload errors.
 - [x] Remove/replace dev placeholders (e.g., addresses like `0xINIT`) in user-facing flows.
 
-## [ ] 2) Security & Identity (Minimal)
-- [ ] Add optional ed25519 signatures (env `ALPHA_REQUIRE_SIGNATURES=true`).
-- [ ] Verify signatures for: commits, endorsements, DAO votes, tool/app propose/activate/upgrade.
+- [x] Add optional ed25519 signatures (env `ALPHA_REQUIRE_SIGNATURES=true`).
+  - [ ] Verify signatures for critical flows:
+    - [x] Commits
+    - [x] Endorsements
+    - [x] DAO proposals / votes / close
+    - [ ] Tool/App propose/activate/upgrade
+- [x] Document signing flow and provide a lightweight client helper.
 - [ ] Enforce max-size and charset sanity on all form fields.
 - [ ] Document signing flow and provide a lightweight client helper.
 

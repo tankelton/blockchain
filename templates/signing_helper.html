@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Signing Helper</h2>
+<p class="muted">Use this offline-friendly tool to experiment with ed25519 signing. Paste a private key (64 hex chars) and the canonical string shown in each form.</p>
+
+<div class="card">
+  <label>Private Key (hex)
+    <input type="text" id="privHex" placeholder="64-char hex">
+  </label>
+  <label>Message to Sign
+    <textarea id="message" rows="4" placeholder="COMMIT|project_id=1|..."></textarea>
+  </label>
+  <button class="btn" id="signBtn">Sign</button>
+  <label>Signature (Base64)
+    <input type="text" id="signature" readonly>
+  </label>
+  <p class="muted tiny">Never share your private key. This helper runs locally in your browser.</p>
+</div>
+
+<h3>Common Strings</h3>
+<ul>
+  <li>Commit: <code>COMMIT|project_id=&lt;id&gt;|author=&lt;name&gt;|wallet=&lt;wallet&gt;|branch=&lt;branch&gt;|message=&lt;text&gt;</code></li>
+  <li>Endorse: <code>ENDORSE|project_id=&lt;id&gt;|commit=&lt;hash&gt;|endorser=&lt;name&gt;|wallet=&lt;wallet&gt;</code></li>
+  <li>Proposal Create: <code>PROPOSAL_CREATE|project_id=&lt;id&gt;|creator=&lt;name&gt;|wallet=&lt;wallet&gt;|description=&lt;text&gt;</code></li>
+  <li>Proposal Vote: <code>PROPOSAL_VOTE|proposal_id=&lt;id&gt;|user=&lt;name&gt;|wallet=&lt;wallet&gt;|choice=&lt;idx&gt;</code></li>
+  <li>Proposal Close: <code>PROPOSAL_CLOSE|proposal_id=&lt;id&gt;|user=&lt;name&gt;|wallet=&lt;wallet&gt;</code></li>
+</ul>
+
+<script src="https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl-fast.min.js"></script>
+<script>
+  const privHex = document.getElementById('privHex');
+  const messageEl = document.getElementById('message');
+  const sigEl = document.getElementById('signature');
+  document.getElementById('signBtn').addEventListener('click', () => {
+    const hex = (privHex.value || '').trim();
+    const msg = (messageEl.value || '').trim();
+    if (hex.length !== 64) {
+      alert('Private key must be 64 hex characters.');
+      return;
+    }
+    if (!msg) {
+      alert('Enter a message to sign.');
+      return;
+    }
+    try {
+      const privBytes = new Uint8Array(hex.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
+      const messageBytes = new TextEncoder().encode(msg);
+      const sig = nacl.sign.detached(messageBytes, privBytes);
+      sigEl.value = btoa(String.fromCharCode.apply(null, sig));
+    } catch (err) {
+      console.error(err);
+      alert('Failed to sign. Check inputs.');
+    }
+  });
+</script>
+{% endblock %}

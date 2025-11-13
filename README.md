@@ -22,6 +22,24 @@ python app.py
 # Browse http://127.0.0.1:5000
 ```
 
+## Wallet Keys & Signatures
+- When you create a wallet you can now register a 64-character hex ed25519 public key. Use the Wallets page to add or update keys at any time.
+- Generate a keypair with PyNaCl:
+  ```bash
+  python - <<'PY'
+  from nacl.signing import SigningKey
+  sk = SigningKey.generate()
+  print("PRIVATE:", sk.encode().hex())
+  print("PUBLIC :", sk.verify_key.encode().hex())
+  PY
+  ```
+- To sign actions (commits, etc.), build the canonical string `ACTION|field=value|...` (fields sorted alphabetically) and sign it with your private key. Example commit payload:
+  ```
+  COMMIT|author=alice|branch=main|message=added intro|project_id=3|wallet=0xabc123...
+  ```
+  Base64-encode the signature and paste it into the form. When `ALPHA_REQUIRE_SIGNATURES=true`, unsigned/invalid requests are rejected.
+- Need a quick signing UI? Browse to `/signing-helper` (local-only) to paste your private key and canonical string to receive a Base64 signature.
+
 ### Environment Variables
 The app reads configuration from the environment (or `.env` if you choose to use one). Key variables:
 

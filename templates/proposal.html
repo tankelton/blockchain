@@ -12,17 +12,34 @@
         <label>Your Name
           <input type="text" name="user" placeholder="your name">
         </label>
+        <label>Your Wallet
+          <input type="text" name="wallet" placeholder="0x...">
+        </label>
         <fieldset>
           <legend>Options</legend>
           {% for opt in prop.options %}
             <label class="radio">
-              <input type="radio" name="choice" value="{{ loop.index0 }}"> {{ loop.index0 }} — <code>{{ opt }}</code>
+              <input type="radio" name="choice" value="{{ loop.index0 }}"> {{ loop.index0 }} – <code>{{ opt }}</code>
             </label>
           {% endfor %}
         </fieldset>
+        <label>Signature
+          <input type="text" name="signature" placeholder="vote signature (Base64)">
+        </label>
+        <p class="muted tiny">Sign <code>PROPOSAL_VOTE|proposal_id={{ prop.proposal_id }}|user=&lt;name&gt;|wallet=&lt;wallet&gt;|choice=&lt;idx&gt;</code>.</p>
         <button type="submit">Submit Vote</button>
       </form>
-      <form method="post" action="{{ url_for('close_and_execute', project_id=prop.project_id, proposal_id=prop.proposal_id) }}">
+      <form method="post" action="{{ url_for('close_and_execute', project_id=prop.project_id, proposal_id=prop.proposal_id) }}" class="card">
+        <label>Closer Name
+          <input type="text" name="user" placeholder="your name">
+        </label>
+        <label>Closer Wallet
+          <input type="text" name="wallet" placeholder="0x...">
+        </label>
+        <label>Signature
+          <input type="text" name="signature" placeholder="close signature (Base64)">
+        </label>
+        <p class="muted tiny">Sign <code>PROPOSAL_CLOSE|proposal_id={{ prop.proposal_id }}|user=&lt;name&gt;|wallet=&lt;wallet&gt;</code>.</p>
         <button type="submit" class="danger">Close & Execute</button>
       </form>
     {% else %}

@@ -50,6 +50,13 @@
       <label>Message
         <input type="text" name="message" placeholder="e.g., 'added guitar riff v2'">
       </label>
+      <label>Signature (Base64)
+        <input type="text" name="signature" placeholder="ed25519 signature">
+      </label>
+      <p class="muted small">
+        Sign <code>COMMIT|project_id={{ proj.project_id }}|author=&lt;author&gt;|wallet=&lt;wallet&gt;|branch=&lt;branch&gt;|message=&lt;message&gt;</code>.
+        Use the <a href="{{ url_for('signing_helper') }}" target="_blank">Signing Helper</a> if needed.
+      </p>
       <label>Upload file (audio/text/image)
         <input type="file" name="file">
       </label>
@@ -110,7 +117,12 @@
               <form method="post" action="{{ url_for('endorse_commit', project_id=proj.project_id) }}" style="display:inline">
                 <input type="hidden" name="commit_hash" value="{{ c.commit_hash }}">
                 <input type="text" name="endorser" placeholder="your name" style="width:120px">
+                <input type="text" name="wallet" placeholder="wallet address" style="width:150px">
+                <input type="text" name="signature" placeholder="signature" style="width:180px">
                 <button type="submit">Endorse</button>
+                <p class="muted tiny">
+                  Sign <code>ENDORSE|project_id={{ proj.project_id }}|commit={{ c.commit_hash[:8] }}|endorser=&lt;name&gt;|wallet=&lt;wallet&gt;</code>.
+                </p>
               </form>
             </td>
             <td>{{ c.timestamp | datetime }}</td>
@@ -131,12 +143,21 @@
       <label>Creator
         <input type="text" name="creator" placeholder="your name">
       </label>
+      <label>Creator Wallet
+        <input type="text" name="wallet" placeholder="0x...">
+      </label>
       <label>Description
         <input type="text" name="description" placeholder="e.g., Select official mix">
       </label>
       <label>Options (one per line)
         <textarea name="options" rows="5" placeholder="Paste commit hashes or labels on separate lines."></textarea>
       </label>
+      <label>Signature
+        <input type="text" name="signature" placeholder="proposal signature (Base64)">
+      </label>
+      <p class="muted tiny">
+        Sign <code>PROPOSAL_CREATE|project_id={{ proj.project_id }}|creator=&lt;name&gt;|wallet=&lt;wallet&gt;|description=&lt;text&gt;</code>.
+      </p>
       <button type="submit">Create Proposal</button>
     </form>
   </div>

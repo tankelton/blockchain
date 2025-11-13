@@ -2,11 +2,20 @@
 {% block content %}
 <h2>Wallets</h2>
 <form method="post" class="card">
+  <input type="hidden" name="action" value="create">
   <label>Owner (username)
     <input type="text" name="owner" placeholder="your username">
   </label>
+  <label>Public Key (64-char hex, optional)
+    <input type="text" name="public_key" placeholder="ed25519 public key">
+  </label>
+  <p class="muted">Generate an ed25519 keypair (e.g., using <code>python -m nacl.signing</code>) or the <a href="{{ url_for('signing_helper') }}" target="_blank">Signing Helper</a> and paste the public key here.</p>
   <button type="submit">Create Wallet</button>
 </form>
+
+{% if require_sigs %}
+<p class="muted">Signatures are required. Ensure each wallet has a registered public key and use it to sign requests.</p>
+{% endif %}
 
 <h3>Registered Wallets</h3>
 {% if items %}
@@ -16,8 +25,22 @@
       <strong>{{ user }}</strong>
       {% if addrs %}
         <ul class="list">
-          {% for a in addrs %}
-            <li><code>{{ a }}</code></li>
+          {% for addr, pub in addrs %}
+            <li>
+              <div><code>{{ addr }}</code></div>
+              {% if pub %}
+                <div class="muted small">Public key: <code>{{ pub }}</code></div>
+              {% else %}
+                <form method="post" class="inline-form" style="margin-top:4px;">
+                  <input type="hidden" name="action" value="register_key">
+                  <input type="hidden" name="wallet_addr" value="{{ addr }}">
+                  <label>Public Key
+                    <input type="text" name="public_key" placeholder="64-char hex" required>
+                  </label>
+                  <button type="submit" class="btn">Register Key</button>
+                </form>
+              {% endif %}
+            </li>
           {% endfor %}
         </ul>
       {% else %}
